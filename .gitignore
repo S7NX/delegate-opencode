@@ -1,0 +1,7 @@
+.env
+*.env
+!.env.example
+bench-cache*.json
+*.bak*
+node_modules/
+.specs/
