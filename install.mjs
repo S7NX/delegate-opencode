@@ -28,7 +28,7 @@ const cfg = process.env.XDG_CONFIG_HOME || path.join(home, '.config');
 const exists = (p) => fs.existsSync(p);
 if (target === null) {
   if (exists(path.join(home, '.claude'))) target = 'claude';
-  else if (['.agents', '.codex', '.gemini', '.cursor', '.copilot'].some((d) => exists(path.join(home, d))) || exists(path.join(cfg, 'opencode'))) target = 'agents';
+  else if (['.agents', '.codex', '.cursor'].some((d) => exists(path.join(home, d))) || exists(path.join(cfg, 'opencode'))) target = 'agents';
   else target = 'agents';
 }
 

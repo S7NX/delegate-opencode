@@ -25,6 +25,7 @@ node <skill-dir>/oc.mjs usage
 
 - `run` picks the model from live data. Without `--budget` it uses a free model, best-ranked first.
 - `--budget` uses a highly rated paid model that is cheap on the monthly allowance. All paid models share that allowance. It is blocked when 5-hour, weekly or monthly usage reaches 80%, or cannot be read.
+- Pick the tier by difficulty. Easy work goes to free workers: boilerplate, docs, simple tests, mechanical changes, exploring code, reviews. Medium and hard coding work goes to `--budget`: features, multi-file refactors, non-trivial bug fixes, tricky logic. Design decisions and security-sensitive code stay with you.
 - A failed run retries on the next model in the same tier, except with `--continue` or `-s`. After a retry, check the diff for partial edits.
 - `list` shows both tiers with their fallbacks. `usage` shows allowance use. `run` does not need them.
 - The script needs network access. If your sandbox blocks it, ask the user to allow the command.
@@ -50,7 +51,7 @@ node <skill-dir>/oc.mjs usage
    ```
 
    `--continue` resumes the last session in this directory. With several workers, use `-s ses_...` instead; the id is the `sessionID` field in `--format json` output. Do not use `--archived`, because `--continue` cannot see archived sessions.
-5. Escalate in this order: free worker, another free slot, `--budget`, then do it yourself. Give each at most two rounds.
+5. Escalate in this order. Easy task: free worker, another free slot, `--budget`, then do it yourself. Medium or hard task: `--budget`, another budget slot, then do it yourself. Give each at most two rounds.
 6. Commit only after review. Workers are told not to commit or push, and their agent rules deny git writes, deletes, downloads and `.env` access.
 
 ## Rules

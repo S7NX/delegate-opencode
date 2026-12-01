@@ -2,10 +2,10 @@
 
 An [agent skill](https://agentskills.io) that lets your expensive coding agent hand the typing to a cheap one.
 
-Your agent (Claude Code, Codex, Gemini CLI, Cursor, Copilot CLI) plans the work and reviews the result. [OpenCode](https://opencode.ai) workers, running free or low-cost OpenCode Go models, write the code.
+Your agent (Claude Code, Codex or Cursor) plans the work and reviews the result. [OpenCode](https://opencode.ai) workers, running free or low-cost OpenCode Go models, write the code.
 
 ```
-you ──> your agent ──> spec ──> oc.mjs ──> OpenCode worker (free model)
+you ──> your agent ──> spec ──> oc.mjs ──> OpenCode worker (free or budget model)
               ^                                     │
               └──────── git diff, tests <───────────┘
 ```
@@ -14,7 +14,9 @@ you ──> your agent ──> spec ──> oc.mjs ──> OpenCode worker (free
 
 Telling an agent to "use a cheap model" goes wrong quietly. A model that was free last week gets a price. A paid one eats the monthly allowance that every other paid model shares. A hardcoded model name keeps working long after it stopped being a good idea.
 
-So the agent never names a model. `oc.mjs` decides at run time:
+Work is split by difficulty. Easy work (boilerplate, docs, simple tests, exploring code, reviews) goes to free models. Medium and hard coding work goes to the budget tier. Design decisions and security-sensitive code stay with your agent, which also reviews every diff.
+
+The agent picks the tier, but never names a model. `oc.mjs` decides at run time:
 
 | Tier | What qualifies | Order |
 |---|---|---|
@@ -59,9 +61,7 @@ The installer picks folders based on what it finds in your home directory. To ch
 |---|---|---|
 | Claude Code | `~/.claude/skills` | `claude` |
 | Codex CLI | `~/.agents/skills` | `agents` |
-| Gemini CLI | `~/.agents/skills` | `agents` |
 | Cursor | `~/.agents/skills` | `agents` |
-| GitHub Copilot CLI | `~/.agents/skills` | `agents` |
 
 It also adds a restricted worker agent at `~/.config/opencode/agents/oc-worker.md`. It does not overwrite files you have changed unless you pass `--force`, and then it keeps a `.bak` copy.
 
