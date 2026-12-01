@@ -25,6 +25,7 @@ node <skill-dir>/oc.mjs usage
 
 - `run` picks the model from live data. Without `--budget` it uses a free model, best-ranked first.
 - `--budget` uses a highly rated paid model that is cheap on the monthly allowance. All paid models share that allowance. It is blocked when 5-hour, weekly or monthly usage reaches 80%, or cannot be read.
+- Use `--needs vision` (or `pdf`, `video`, `audio`) when the task depends on images or files like that, for example UI screenshots, and attach them with `-f`.
 - Pick the tier by difficulty. Easy work goes to free workers: boilerplate, docs, simple tests, mechanical changes, exploring code, reviews. Medium and hard coding work goes to `--budget`: features, multi-file refactors, non-trivial bug fixes, tricky logic. Design decisions and security-sensitive code stay with you.
 - A failed run retries on the next model in the same tier, except with `--continue` or `-s`. After a retry, check the diff for partial edits.
 - `list` shows both tiers with their fallbacks. `usage` shows allowance use. `run` does not need them.

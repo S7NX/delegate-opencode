@@ -101,6 +101,12 @@ node ~/.claude/skills/delegate-opencode/oc.mjs run --budget --slot 1 -- -f spec.
 
 Everything after `--` goes to `opencode run`.
 
+Add `--needs vision` (or `pdf`, `video`, `audio`) to keep only models that accept that kind of input, and attach the file with `-f`:
+
+```sh
+node ~/.claude/skills/delegate-opencode/oc.mjs run --needs vision -- -f screenshot.png "Match this UI."
+```
+
 ## Settings
 
 | Variable | Default | Meaning |

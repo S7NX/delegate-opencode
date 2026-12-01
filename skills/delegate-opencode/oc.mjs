@@ -4,7 +4,7 @@
 //
 //   node oc.mjs list
 //   node oc.mjs usage
-//   node oc.mjs run [--budget] [--slot N] -- <opencode run arguments>
+//   node oc.mjs run [--budget] [--needs a,b] [--slot N] -- <opencode run arguments>
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -53,11 +53,32 @@ const price = (m, side) => {
   return p === undefined || p === null || p === '' ? NaN : Number(p);
 };
 const usable = (m) => m.type === 'chat' && m.capabilities?.tools?.supported === true;
+
+// Input kinds a task may depend on, read from modalities.input. A model must have every kind asked for.
+const ABILITIES = ['vision', 'pdf', 'video', 'audio'];
+const ACCEPTS = {
+  vision: (t) => t.startsWith('image/'),
+  pdf: (t) => t === 'application/pdf',
+  video: (t) => t.startsWith('video/'),
+  audio: (t) => t.startsWith('audio/'),
+};
+// Missing modalities means no ability: a model never gets one it did not list.
+const abilities = (m) => {
+  const input = Array.isArray(m.modalities?.input) ? m.modalities.input.map(String) : [];
+  return ABILITIES.filter((a) => input.some(ACCEPTS[a]));
+};
+const hasAbilities = (m, needs) => needs.every((a) => abilities(m).includes(a));
+// A short context size such as 1M or 262K, or nothing when it is unknown.
+const contextSize = (m) => {
+  const n = m.limit?.context;
+  if (typeof n !== 'number' || n <= 0) return '';
+  return n >= 1e6 ? `${Math.round(n / 1e6)}M` : `${Math.round(n / 1e3)}K`;
+};
 // Strict: input and output must be listed as 0, and no other price may be above 0.
 const isFree = (m) => price(m, 'input') === 0 && price(m, 'output') === 0
   && numbers(m.cost, 'price').every((p) => p === 0);
 // Best benchmark score first; unscored models last.
-const freeModels = (all, scores = new Map()) => all.filter((m) => usable(m) && isFree(m))
+const freeModels = (all, scores = new Map(), needs = []) => all.filter((m) => usable(m) && isFree(m) && hasAbilities(m, needs))
   .sort((a, b) => (scores.get(b.id) ?? -1) - (scores.get(a.id) ?? -1) || a.id.localeCompare(b.id));
 
 // LLM Stats coding ranking. The free plan has a small daily quota, so a reply is cached for 24 hours.
@@ -155,12 +176,13 @@ const allowancePct = (m) => (3 * price(m, 'input') + price(m, 'output')) / 4 / N
 const MAX_PCT = Number(process.env.OC_MAX_PCT || 2);
 const worstPct = (m) => allowancePct(m) * Math.max(1, ...numbers(m.cost, 'factor'));
 
+// The rating bar is set by every ranked paid model, so an ability filter cannot lower it.
 // Cheapest first. Models that train on prompts are never chosen.
-function budgetModels(all, scores) {
+function budgetModels(all, scores, needs = []) {
   const paid = all.filter((m) => usable(m) && !isFree(m) && !m.go?.training && scores.has(m.id));
   const bar = 0.9 * Math.max(...paid.map((m) => scores.get(m.id)));
-  return paid.filter((m) => scores.get(m.id) >= bar && worstPct(m) > 0 && worstPct(m) <= MAX_PCT)
-    .sort((a, b) => worstPct(a) - worstPct(b)).slice(0, 3).map((m) => m.id);
+  return paid.filter((m) => hasAbilities(m, needs) && scores.get(m.id) >= bar && worstPct(m) > 0 && worstPct(m) <= MAX_PCT)
+    .sort((a, b) => worstPct(a) - worstPct(b)).slice(0, 3);
 }
 // Both API keys live in one file shared by every agent, or in .env next to this script.
 // An environment variable wins over the file.
@@ -204,12 +226,16 @@ async function checkUsage() {
 const [cmd, ...rest] = process.argv.slice(2);
 if (!['list', 'run', 'usage'].includes(cmd)) die('use: list | run | usage');
 const all = cmd === 'usage' ? [] : await liveModels();
-const freeList = async () => freeModels(all, await freeScores(all)).map((m) => m.id);
+const freeList = async (needs = []) => freeModels(all, await freeScores(all), needs);
 // Returns the budget fallbacks, or the reason none may run.
-async function budgetList() {
+async function budgetList(needs = []) {
   if (!apiKey('OC_BENCH_KEY')) return { problem: `no ranking key: add OC_BENCH_KEY to ${KEYS_FILE}` };
-  const models = budgetModels(all, await benchmarkScores(all));
-  if (!models.length) return { problem: 'no ranked model within the price cap' };
+  const models = budgetModels(all, await benchmarkScores(all), needs);
+  if (!models.length) {
+    return { problem: needs.length
+      ? `no ranked model within the price cap has ${needs.join(', ')}`
+      : 'no ranked model within the price cap' };
+  }
   const { problems } = await checkUsage();
   return problems.length ? { problem: problems.join('; ') } : { models };
 }
@@ -224,9 +250,15 @@ if (cmd === 'usage') {
   }
 } else if (cmd === 'list') {
   // Read by the orchestrating agent, so it stays short: best choice first, then fallbacks in order.
-  console.log(`free: ${(await freeList()).join(' > ') || 'none'}`);
+  // Abilities and context sit beside each id, such as model[vision,1M]; every model takes text.
+  const label = (m) => {
+    const tags = [...abilities(m), contextSize(m)].filter(Boolean).join(',');
+    return tags ? `${m.id}[${tags}]` : m.id;
+  };
+  const free = await freeList();
+  console.log(`free: ${free.map(label).join(' > ') || 'none'}`);
   const { models, problem } = await budgetList();
-  console.log(`budget: ${problem ? `BLOCKED: ${problem}` : models.join(' > ')}`);
+  console.log(`budget: ${problem ? `BLOCKED: ${problem}` : models.map(label).join(' > ')}`);
 } else {
   const split = rest.indexOf('--');
   if (split < 0) die('put opencode arguments after --');
@@ -234,17 +266,27 @@ if (cmd === 'usage') {
   const args = rest.slice(split + 1);
   if (args.some((a) => /^(-m|--model)(=|$)/.test(a))) die('do not pass a model; this script picks it');
   const budget = opts.includes('--budget');
-  if (opts.some((a) => a.startsWith('--') && !['--budget', '--slot'].includes(a))) die(`unknown option: ${opts.join(' ')}`);
+  if (opts.some((a) => a.startsWith('--') && !['--budget', '--needs', '--slot'].includes(a))) die(`unknown option: ${opts.join(' ')}`);
+  // --needs filters both tiers; nothing falls back to a model without the ability.
+  const needsAt = opts.indexOf('--needs');
+  const needs = needsAt >= 0 ? opts[needsAt + 1]?.split(',').map((a) => a.trim()).filter(Boolean) ?? [] : [];
+  if (needsAt >= 0 && (!needs.length || needs.some((a) => !ABILITIES.includes(a)))) {
+    die(`--needs wants a comma separated list from: ${ABILITIES.join(', ')}`);
+  }
   // Fails closed: --auto must never run under an agent without these permission rules.
   if (!existsSync(AGENT_FILE)) die(`worker agent not installed: ${AGENT_FILE} is missing. Run install.mjs. No worker started.`);
   let list;
   if (budget) {
-    const result = await budgetList();
+    const result = await budgetList(needs);
     if (result.problem) die(`budget BLOCKED: ${result.problem}. Tell the user.`);
-    list = result.models;
+    list = result.models.map((m) => m.id);
   } else {
-    list = await freeList();
-    if (!list.length) die('no free model available. No worker started.');
+    list = (await freeList(needs)).map((m) => m.id);
+    if (!list.length) {
+      die(needs.length
+        ? `no free model has ${needs.join(', ')}; try --budget. No worker started.`
+        : 'no free model available. No worker started.');
+    }
   }
   const at = opts.indexOf('--slot');
   const slot = (at >= 0 ? Math.abs(parseInt(opts[at + 1], 10) || 0) : 0) % list.length;
