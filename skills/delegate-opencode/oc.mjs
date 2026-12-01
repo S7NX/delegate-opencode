@@ -4,7 +4,7 @@
 //
 //   node oc.mjs list
 //   node oc.mjs usage
-//   node oc.mjs run [--budget] [--needs a,b] [--slot N] -- <opencode run arguments>
+//   node oc.mjs run [--budget] [--needs a,b] [--slot N] [--timeout minutes] -- <opencode run arguments>
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -266,13 +266,22 @@ if (cmd === 'usage') {
   const args = rest.slice(split + 1);
   if (args.some((a) => /^(-m|--model)(=|$)/.test(a))) die('do not pass a model; this script picks it');
   const budget = opts.includes('--budget');
-  if (opts.some((a) => a.startsWith('--') && !['--budget', '--needs', '--slot'].includes(a))) die(`unknown option: ${opts.join(' ')}`);
+  if (opts.some((a) => a.startsWith('--') && !['--budget', '--needs', '--slot', '--timeout'].includes(a))) die(`unknown option: ${opts.join(' ')}`);
   // --needs filters both tiers; nothing falls back to a model without the ability.
   const needsAt = opts.indexOf('--needs');
   const needs = needsAt >= 0 ? opts[needsAt + 1]?.split(',').map((a) => a.trim()).filter(Boolean) ?? [] : [];
   if (needsAt >= 0 && (!needs.length || needs.some((a) => !ABILITIES.includes(a)))) {
     die(`--needs wants a comma separated list from: ${ABILITIES.join(', ')}`);
   }
+  // One limit for every attempt. spawnSync takes milliseconds and cannot take more than 2^31-1.
+  const timeoutAt = opts.indexOf('--timeout');
+  const rawTimeout = timeoutAt >= 0 ? opts[timeoutAt + 1] : process.env.OC_TIMEOUT || '30';
+  const timeoutMin = Number(rawTimeout);
+  if (rawTimeout === undefined || !Number.isFinite(timeoutMin) || timeoutMin <= 0) {
+    die(`bad timeout: "${rawTimeout ?? ''}" is not a number of minutes above 0`);
+  }
+  if (timeoutMin * 60000 > 2147483647) die(`bad timeout: ${rawTimeout} min is too large for a worker`);
+  const timeoutMs = Math.round(timeoutMin * 60000);
   // Fails closed: --auto must never run under an agent without these permission rules.
   if (!existsSync(AGENT_FILE)) die(`worker agent not installed: ${AGENT_FILE} is missing. Run install.mjs. No worker started.`);
   let list;
@@ -302,7 +311,14 @@ if (cmd === 'usage') {
     if (i) console.error(`oc: previous model failed (exit ${status}); trying the next model. It may find partial edits.`);
     console.error(`oc: model opencode-go/${model}`);
     const r = spawnSync(exe,
-      ['run', '--agent', AGENT, '-m', `opencode-go/${model}`, '--auto', ...args], { stdio: 'inherit' });
+      ['run', '--agent', AGENT, '-m', `opencode-go/${model}`, '--auto', ...args],
+      { stdio: ['ignore', 'inherit', 'inherit'], timeout: timeoutMs });
+    // A timed-out attempt is killed by Node, which also sets r.signal. Treat it as a failed run.
+    if (r.error?.code === 'ETIMEDOUT') {
+      status = 124;
+      console.error(`oc: model timed out after ${timeoutMin} min`);
+      continue;
+    }
     if (r.error) die(r.error.code === 'ENOENT' ? 'opencode not found. Install OpenCode V2 or set OC_BIN to its binary.' : r.error.message);
     // Stop on success, or when the run was interrupted rather than failed.
     if (r.signal) { status = 1; break; }

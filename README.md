@@ -107,6 +107,8 @@ Add `--needs vision` (or `pdf`, `video`, `audio`) to keep only models that accep
 node ~/.claude/skills/delegate-opencode/oc.mjs run --needs vision -- -f screenshot.png "Match this UI."
 ```
 
+Add `--timeout <minutes>` (decimals allowed) to change the 30-minute limit for each attempt.
+
 ## Settings
 
 | Variable | Default | Meaning |
@@ -115,6 +117,7 @@ node ~/.claude/skills/delegate-opencode/oc.mjs run --needs vision -- -f screensh
 | `OC_MAX_PCT` | `2` | most of the monthly allowance 1M tokens may cost in the budget tier |
 | `OC_BIN` | found automatically | path to the `opencode` binary |
 | `OC_KEYS_FILE` | see above | a different keys file |
+| `OC_TIMEOUT` | `30` | minutes before a worker attempt is stopped; `--timeout` overrides it |
 
 ## Read this before you trust it
 

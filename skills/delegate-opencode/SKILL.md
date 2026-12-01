@@ -28,6 +28,7 @@ node <skill-dir>/oc.mjs usage
 - Use `--needs vision` (or `pdf`, `video`, `audio`) when the task depends on images or files like that, for example UI screenshots, and attach them with `-f`.
 - Pick the tier by difficulty. Easy work goes to free workers: boilerplate, docs, simple tests, mechanical changes, exploring code, reviews. Medium and hard coding work goes to `--budget`: features, multi-file refactors, non-trivial bug fixes, tricky logic. Design decisions and security-sensitive code stay with you.
 - A failed run retries on the next model in the same tier, except with `--continue` or `-s`. After a retry, check the diff for partial edits.
+- Each attempt stops after 30 minutes unless you pass `--timeout <minutes>` or set `OC_TIMEOUT` (decimals allowed). A timed-out attempt is retried like a failed one, and the last one exits 124.
 - `list` shows both tiers with their fallbacks. `usage` shows allowance use. `run` does not need them.
 - The script needs network access. If your sandbox blocks it, ask the user to allow the command.
 
